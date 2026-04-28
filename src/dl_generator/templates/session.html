@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Session {{ session_id }}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; line-height: 1.45; }
+    h2 { margin-top: 2rem; }
+    label { display: block; margin-top: 0.65rem; }
+    input[type=text], textarea { width: 100%; max-width: 100%; box-sizing: border-box; }
+    textarea { min-height: 90px; font-family: ui-monospace, monospace; font-size: 0.9rem; }
+    button { margin-top: 1rem; padding: 0.55rem 1rem; cursor: pointer; }
+    table { border-collapse: collapse; width: 100%; margin-top: 0.5rem; font-size: 0.9rem; }
+    th, td { border: 1px solid #ddd; padding: 0.35rem 0.5rem; vertical-align: top; }
+    .muted { color: #555; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <p class="muted">State <strong>{{ state }}</strong> · Session <code>{{ session_id }}</code></p>
+  <p><a href="/api/session/{{ session_id }}/states.json">Download draft states.json</a> · <a href="/api/session/{{ session_id }}/candidates">Candidates JSON</a></p>
+
+  <h2>Text fields (from PSD Type layers)</h2>
+  <div id="textFields"></div>
+
+  <h2>PDF417 payload (JSON object for generate slots)</h2>
+  <textarea id="barcodePayload">{"A": "1", "B": "2"}</textarea>
+
+  <label>Code128 payload string (for generate slot field_key CODE128)<input type="text" id="code128Value" value="SAMPLE128" /></label>
+
+  <h2>Optional uploads</h2>
+  <label>Portrait<input type="file" id="portrait" accept="image/*" /></label>
+  <label>PDF417 image (overrides generate for slot id PDF417 if provided)<input type="file" id="pdf417" accept="image/*" /></label>
+  <label>Code128 image (overrides generate for slot id CODE128 if provided)<input type="file" id="code128" accept="image/*" /></label>
+
+  <button id="go">Render front + back</button>
+  <pre id="log"></pre>
+  <div id="links"></div>
+
+  <h2>Detected smart objects (placeholders)</h2>
+  <table>
+    <thead><tr><th>Name</th><th>Suggested key</th><th>Side</th><th>BBox</th></tr></thead>
+    <tbody>
+      {% for row in candidates.smart_objects %}
+      <tr>
+        <td>{{ row.layer_name }}</td>
+        <td><code>{{ row.suggested_portrait_key }}</code></td>
+        <td>{{ row.side }}</td>
+        <td>{{ row.bbox }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <script>
+    const sessionId = "{{ session_id }}";
+    const textLayers = {{ candidates.text_layers | tojson }};
+
+    const container = document.getElementById('textFields');
+    for (const row of textLayers) {
+      const id = `f_${row.suggested_field_key}`;
+      const wrap = document.createElement('div');
+      const lab = document.createElement('label');
+      lab.textContent = `${row.layer_name} (${row.suggested_field_key}, ${row.side})`;
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.id = id;
+      inp.dataset.key = row.suggested_field_key;
+      if (row.text_preview) inp.placeholder = row.text_preview;
+      lab.appendChild(document.createElement('br'));
+      lab.appendChild(inp);
+      wrap.appendChild(lab);
+      const hint = document.createElement('div');
+      hint.className = 'muted';
+      hint.textContent = `bbox ${JSON.stringify(row.bbox)}`;
+      wrap.appendChild(hint);
+      container.appendChild(wrap);
+    }
+
+    function collectFields() {
+      const obj = {};
+      for (const row of textLayers) {
+        const el = document.getElementById(`f_${row.suggested_field_key}`);
+        if (el && el.value) obj[row.suggested_field_key] = el.value;
+      }
+      const c128 = document.getElementById('code128Value');
+      if (c128 && c128.value) obj.CODE128 = c128.value;
+      return obj;
+    }
+
+    document.getElementById('go').addEventListener('click', async () => {
+      const fd = new FormData();
+      fd.append('fields_json', JSON.stringify(collectFields()));
+      fd.append('barcode_payload_json', document.getElementById('barcodePayload').value || '{}');
+
+      const p = document.getElementById('portrait').files[0];
+      if (p) fd.append('portrait', p);
+      const p41 = document.getElementById('pdf417').files[0];
+      if (p41) fd.append('pdf417', p41);
+      const c128 = document.getElementById('code128').files[0];
+      if (c128) fd.append('code128', c128);
+
+      const res = await fetch(`/api/session/${sessionId}/render`, { method: 'POST', body: fd });
+      const data = await res.json();
+      document.getElementById('log').textContent = JSON.stringify(data, null, 2);
+      if (data.ok && data.downloads) {
+        document.getElementById('links').innerHTML = `
+          <p><a href="${data.downloads.front}">Download front</a> · <a href="${data.downloads.back}">Download back</a></p>
+        `;
+      }
+    });
+  </script>
+</body>
+</html>

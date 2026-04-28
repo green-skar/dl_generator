@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dl-generator"
+version = "0.1.0"
+description = "Template-as-data driver's license composition (Pillow + PSD metadata + PDF417)."
+requires-python = ">=3.10"
+dependencies = [
+  "Pillow>=10.0.0",
+  "psd-tools>=1.9.30",
+  "pdf417gen>=0.8.1",
+  "python-barcode>=0.15.1",
+  "fastapi>=0.115.0",
+  "uvicorn[standard]>=0.30.0",
+  "python-multipart>=0.0.9",
+  "jinja2>=3.1.0",
+]
+
+[project.scripts]
+dl-scan-psd = "dl_generator.scanner_cli:main"
+dl-render = "dl_generator.render_cli:main"
+dl-validate-states = "dl_generator.validate_cli:main"
+dl-web = "dl_generator.web_app:run"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+dl_generator = ["templates/*.html"]

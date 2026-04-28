@@ -1,0 +1,50 @@
+{
+  "AL": {
+    "schema_version": 2,
+    "font": "Fonts/OCR-B.ttf",
+    "sides": {
+      "front": {
+        "background": "al_front.png",
+        "barcodes": [
+          {
+            "id": "PDF417",
+            "symbology": "pdf417",
+            "source": "generate",
+            "x": 430,
+            "y": 448,
+            "width": 310,
+            "height": 110,
+            "field_key": "PDF417"
+          },
+          {
+            "id": "CODE128",
+            "symbology": "code128",
+            "source": "generate",
+            "x": 100,
+            "y": 560,
+            "width": 280,
+            "height": 80,
+            "field_key": "CODE128"
+          }
+        ],
+        "fields": {
+          "FN": { "x": 435, "y": 336, "case": "upper", "tracking": 20, "font_size": 26, "max_width": 280 },
+          "DLN": { "x": 562, "y": 236, "anti_alias": false, "tracking": 0, "font_size": 30 }
+        },
+        "portraits": {
+          "primary": { "x": 137, "y": 191, "width": 285, "height": 348, "opacity": 1.0, "ghost": false },
+          "ghost": { "x": 775, "y": 300, "width": 170, "height": 210, "opacity": 0.25, "ghost": true, "grayscale": true }
+        }
+      },
+      "back": {
+        "background": "al_back.png",
+        "fields": {
+          "CLASS": { "x": 123, "y": 311, "tracking": 0, "font_size": 18 },
+          "ENDORSEMENTS": { "x": 123, "y": 373, "tracking": 0, "font_size": 16 }
+        },
+        "portraits": {},
+        "barcodes": []
+      }
+    }
+  }
+}

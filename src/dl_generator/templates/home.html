@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DL Generator — Scan</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; line-height: 1.45; }
+    label { display: block; margin-top: 1rem; font-weight: 600; }
+    input[type=text], input[type=file] { width: 100%; margin-top: 0.35rem; }
+    button { margin-top: 1.25rem; padding: 0.6rem 1.2rem; cursor: pointer; }
+    code { background: #f3f3f3; padding: 0.1rem 0.35rem; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1>DL Generator</h1>
+  <p>Upload a PSD template. The server extracts <strong>text layer candidates</strong>, <strong>smart object slots</strong>, exports <strong>front/back PNGs</strong>, drafts a <code>states.json</code>, then opens a form to fill data and optional barcode/portrait uploads.</p>
+
+  <form id="scanForm">
+    <label>PSD file<input type="file" name="psd" accept=".psd" required /></label>
+    <label>State code<input type="text" name="state" value="AL" maxlength="2" /></label>
+    <label>Front layer name (optional)<input type="text" name="front_layer_name" placeholder="Front Side" /></label>
+    <label>Back layer name (optional)<input type="text" name="back_layer_name" placeholder="Reverce Side" /></label>
+    <button type="submit">Scan template</button>
+  </form>
+  <pre id="out"></pre>
+
+  <script>
+    document.getElementById('scanForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const res = await fetch('/api/scan', { method: 'POST', body: fd });
+      const data = await res.json();
+      document.getElementById('out').textContent = JSON.stringify(data, null, 2);
+      if (data.ok && data.next_url) {
+        window.location.href = data.next_url;
+      }
+    });
+  </script>
+</body>
+</html>
