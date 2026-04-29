@@ -40,14 +40,18 @@ def render_state_side(
     *,
     barcode_images: Optional[Dict[str, Image.Image]] = None,
     barcode_payload: Optional[Mapping[str, str]] = None,
+    base_image: Optional[Image.Image] = None,
 ) -> Image.Image:
     """
     Compose a card from a StateProfile, string field values, and optional portrait.
     Paths in profile (background, font, portrait masks) resolve under assets_root.
     """
-    if side not in profile.backgrounds:
-        raise ValueError(f"Profile '{profile.code}' missing background for side '{side}'")
-    base = Image.open(assets_root / profile.backgrounds[side]).convert("RGBA")
+    if base_image is not None:
+        base = base_image.convert("RGBA")
+    else:
+        if side not in profile.backgrounds:
+            raise ValueError(f"Profile '{profile.code}' missing background for side '{side}'")
+        base = Image.open(assets_root / profile.backgrounds[side]).convert("RGBA")
     barcode_images = barcode_images or {}
 
     if portrait_path is not None:
@@ -73,10 +77,22 @@ def render_state_side(
     for _, spec in profile.fields.items():
         if spec.side != side:
             continue
-        raw = values.get(spec.key)
+        # Resolve the value: linked-to-canonical wins, then explicit key, then
+        # canonical-key fallback (e.g. 'DOB' looking up payload['DOB']).
+        raw: Optional[str] = None
+        if spec.linked_to_canonical:
+            raw = values.get(spec.linked_to_canonical)
+        if raw is None:
+            raw = values.get(spec.key)
+        if raw is None and spec.linked_to_canonical:
+            # Back-echo linkage: even with no payload, render the prefix so the
+            # template's static label is preserved when the value is missing.
+            raw = ""
         if raw is None:
             continue
         text = _apply_case(str(raw), spec.case)
+        if spec.inline_prefix:
+            text = f"{spec.inline_prefix} {text}".rstrip()
         size = int(spec.font_size) if spec.font_size is not None else 24
         font_path = assets_root / profile.font
         if spec.max_width:
@@ -111,14 +127,25 @@ def render_state_side(
         if slot.side != side:
             continue
         img: Optional[Image.Image] = None
-        if slot.source == "upload":
+        # Always honor an uploaded slot image first, even when the slot source
+        # is configured as "generate". This prevents hard failures when
+        # generated input is missing but the user provided an override image.
+        img = barcode_images.get(slot.id)
+        if img is None and slot.symbology == "pdf417":
+            img = barcode_images.get("PDF417")
+        if img is None and slot.symbology == "code128":
+            img = barcode_images.get("CODE128")
+
+        if img is None and slot.source == "upload":
             img = barcode_images.get(slot.id)
-        elif slot.source == "generate":
+        elif img is None and slot.source == "generate":
             if slot.symbology == "pdf417":
                 img = render_pdf417_png(payload, width_px=slot.width, height_px=slot.height)
             elif slot.symbology == "code128":
                 fk = slot.field_key or slot.id
-                img = render_code128_png(str(values.get(fk, "")), width_px=slot.width, height_px=slot.height)
+                raw_code128 = str(values.get(fk) or values.get("CODE128") or values.get("BARCODE_CODE128") or "").strip()
+                if raw_code128:
+                    img = render_code128_png(raw_code128, width_px=slot.width, height_px=slot.height)
         if img is not None:
             _paste_barcode(base, slot, img)
 
@@ -133,6 +160,7 @@ def render_state_card(
     *,
     barcode_images: Optional[Dict[str, Image.Image]] = None,
     barcode_payload: Optional[Mapping[str, str]] = None,
+    base_images: Optional[Dict[str, Image.Image]] = None,
 ) -> Dict[str, Image.Image]:
     """Render both sides for a profile and return a side->image mapping."""
     return {
@@ -144,6 +172,7 @@ def render_state_card(
             portrait_path,
             barcode_images=barcode_images,
             barcode_payload=barcode_payload,
+            base_image=(base_images or {}).get("front"),
         ),
         "back": render_state_side(
             assets_root,
@@ -153,5 +182,6 @@ def render_state_card(
             portrait_path,
             barcode_images=barcode_images,
             barcode_payload=barcode_payload,
+            base_image=(base_images or {}).get("back"),
         ),
     }

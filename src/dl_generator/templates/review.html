@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Review layers - {{ state }}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 1400px; margin: 1.5rem auto; line-height: 1.4; padding: 0 1rem; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+    th, td { border: 1px solid #ddd; padding: 0.35rem 0.45rem; vertical-align: top; }
+    th { background: #f3f3f3; position: sticky; top: 0; }
+    .pill { display: inline-block; border: 1px solid #bbb; border-radius: 999px; padding: 0.05rem 0.45rem; font-size: 0.75rem; background: #fafafa; }
+    .pill.editable { background: #e6ffec; border-color: #2da44e; }
+    .pill.static { background: #fff8e6; border-color: #d4a017; }
+    .pill.partial { background: #e6f0ff; border-color: #2563eb; }
+    .pill.toggleable { background: #f3e8ff; border-color: #7c3aed; }
+    .pill.unknown { background: #fdecec; border-color: #cf222e; }
+    .toolbar { display: flex; gap: 0.7rem; align-items: center; margin: 0.75rem 0; flex-wrap: wrap; }
+    .muted { color: #555; font-size: 0.8rem; }
+    .badge { display: inline-block; background: #eef; padding: 0.05rem 0.35rem; border-radius: 4px; font-size: 0.75rem; }
+    .partner-link { color: #2563eb; cursor: pointer; text-decoration: underline; }
+    select, input[type=text] { width: 100%; box-sizing: border-box; font-size: 0.85rem; }
+    button { padding: 0.5rem 0.9rem; cursor: pointer; }
+    .scroll { max-height: 70vh; overflow: auto; border: 1px solid #ddd; }
+    .row-highlight { background: #fff7d6 !important; }
+    label.inline { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.78rem; }
+  </style>
+</head>
+<body>
+  <h1>Review classifications</h1>
+  <p class="muted">Session <code>{{ session_id }}</code> · State <strong>{{ state }}</strong>. Confirm/override each row before form generation.</p>
+
+  <div class="toolbar">
+    <label>Bulk reclassify selected to:
+      <select id="bulkClass">
+        <option value="">--choose--</option>
+        <option>editable</option>
+        <option>partial</option>
+        <option>toggleable</option>
+        <option>static</option>
+        <option>unknown</option>
+      </select>
+    </label>
+    <button id="bulkApply">Apply to selected</button>
+    <button id="saveNext">Save and continue to form</button>
+  </div>
+
+  <div class="scroll">
+  <table>
+    <thead>
+      <tr>
+        <th><input type="checkbox" id="all" /></th>
+        <th>Layer</th>
+        <th>Side</th>
+        <th>Kind</th>
+        <th>Current</th>
+        <th>Override</th>
+        <th>Canonical key</th>
+        <th>Label</th>
+        <th>Placeholder</th>
+        <th>Paired with</th>
+        <th>Inline split</th>
+        <th>Linked to</th>
+        <th>Confidence</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for it in items %}
+      <tr data-id="{{ it.id }}">
+        <td><input type="checkbox" class="pick" /></td>
+        <td>
+          <strong>{{ it.layer_name }}</strong>
+          <div class="muted">{{ it.reason }}</div>
+          <div class="muted">{{ it.layer_path | join(' / ') }}</div>
+        </td>
+        <td>{{ it.side }}</td>
+        <td>{{ it.kind }}</td>
+        <td><span class="pill {{ it.classification }}">{{ it.classification }}</span></td>
+        <td>
+          <select class="cls">
+            <option value="editable" {% if it.classification=="editable" %}selected{% endif %}>editable</option>
+            <option value="partial" {% if it.classification=="partial" %}selected{% endif %}>partial</option>
+            <option value="toggleable" {% if it.classification=="toggleable" %}selected{% endif %}>toggleable</option>
+            <option value="static" {% if it.classification=="static" %}selected{% endif %}>static</option>
+            <option value="unknown" {% if it.classification=="unknown" %}selected{% endif %}>unknown</option>
+          </select>
+        </td>
+        <td><input type="text" class="canonical" value="{{ it.canonical_key or '' }}" /></td>
+        <td><input type="text" class="label" value="{{ it.label or '' }}" /></td>
+        <td><input type="text" class="placeholder" value="{{ it.placeholder or '' }}" /></td>
+        <td>
+          {% if it.paired_with %}
+            <span class="badge partner-link" data-target="{{ it.paired_with }}">{{ it.paired_with }}</span>
+          {% else %}
+            <span class="muted">-</span>
+          {% endif %}
+        </td>
+        <td>
+          {% if it.inline_prefix %}
+            <span class="badge">{{ it.inline_prefix }}</span>
+            <div class="muted">{{ it.inline_value or '' }}</div>
+            <label class="inline"><input type="checkbox" class="inline-disabled" {% if it.inline_split_disabled %}checked{% endif %} /> disable split</label>
+          {% else %}
+            <span class="muted">-</span>
+          {% endif %}
+        </td>
+        <td>
+          {% if it.linked_to_canonical %}
+            <span class="badge">{{ it.linked_to_canonical }}</span>
+            <label class="inline"><input type="checkbox" class="link-disabled" {% if it.link_unlinked %}checked{% endif %} /> unlink</label>
+          {% else %}
+            <span class="muted">-</span>
+          {% endif %}
+        </td>
+        <td>{{ "%.2f"|format(it.confidence or 0.0) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  <pre id="out"></pre>
+  <script>
+    const sid = "{{ session_id }}";
+    const all = document.getElementById('all');
+    all.addEventListener('change', () => {
+      document.querySelectorAll('.pick').forEach(x => x.checked = all.checked);
+    });
+    document.getElementById('bulkApply').addEventListener('click', () => {
+      const v = document.getElementById('bulkClass').value;
+      if (!v) return;
+      document.querySelectorAll('tr[data-id]').forEach(tr => {
+        if (tr.querySelector('.pick').checked) tr.querySelector('.cls').value = v;
+      });
+    });
+
+    document.querySelectorAll('.partner-link').forEach(el => {
+      el.addEventListener('click', () => {
+        const t = el.getAttribute('data-target');
+        const row = document.querySelector(`tr[data-id="${t}"]`);
+        if (!row) return;
+        document.querySelectorAll('.row-highlight').forEach(x => x.classList.remove('row-highlight'));
+        row.classList.add('row-highlight');
+        row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    });
+
+    function collect() {
+      const items = [];
+      document.querySelectorAll('tr[data-id]').forEach(tr => {
+        const id = tr.getAttribute('data-id');
+        const inlineDis = tr.querySelector('.inline-disabled');
+        const linkDis = tr.querySelector('.link-disabled');
+        items.push({
+          id,
+          classification: tr.querySelector('.cls').value,
+          canonical_key: tr.querySelector('.canonical').value || null,
+          label: tr.querySelector('.label').value || '',
+          placeholder: tr.querySelector('.placeholder').value || '',
+          inline_split_disabled: inlineDis ? !!inlineDis.checked : false,
+          link_unlinked: linkDis ? !!linkDis.checked : false
+        });
+      });
+      return { items };
+    }
+
+    document.getElementById('saveNext').addEventListener('click', async () => {
+      const fd = new FormData();
+      fd.append('classification_json', JSON.stringify(collect()));
+      const res = await fetch(`/api/session/${sid}/classification`, { method: 'POST', body: fd });
+      const data = await res.json();
+      document.getElementById('out').textContent = JSON.stringify(data, null, 2);
+      if (data.ok && data.next_url) window.location.href = data.next_url;
+    });
+  </script>
+</body>
+</html>

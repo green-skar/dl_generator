@@ -29,7 +29,20 @@ def _layer_meta(layer: Any) -> Dict[str, Any]:
     engine = getattr(layer, "engine_dict", None) or {}
     if isinstance(engine, dict):
         meta["engine_dict"] = engine
+    meta["layer_path"] = _layer_path(layer)
     return meta
+
+
+def _layer_path(layer: Any) -> List[str]:
+    parts: List[str] = []
+    cur: Any = layer
+    while cur is not None:
+        nm = str(getattr(cur, "name", "") or "")
+        if nm:
+            parts.append(nm)
+        cur = getattr(cur, "parent", None)
+    parts.reverse()
+    return parts
 
 
 def _is_side_named(name: str, side: Literal["front", "back"], aliases: Dict[str, List[str]]) -> bool:
@@ -165,6 +178,7 @@ def scan_psd_master(
         "source": source,
         "background": bg_name,
         "background_path": str(bg_path.as_posix()),
+        "template_psd_path": str(psd_path.as_posix()),
         "diagnostics": diagnostics,
         "layers": layers,
         "candidates": extract_template_candidates_from_psd(psd),

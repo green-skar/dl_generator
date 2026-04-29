@@ -3,98 +3,168 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Session {{ session_id }}</title>
+  <title>Fill form {{ session_id }}</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; line-height: 1.45; }
-    h2 { margin-top: 2rem; }
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; line-height: 1.45; padding: 0 1rem; }
+    h2, h3 { margin-top: 1.2rem; }
     label { display: block; margin-top: 0.65rem; }
     input[type=text], textarea { width: 100%; max-width: 100%; box-sizing: border-box; }
     textarea { min-height: 90px; font-family: ui-monospace, monospace; font-size: 0.9rem; }
     button { margin-top: 1rem; padding: 0.55rem 1rem; cursor: pointer; }
-    table { border-collapse: collapse; width: 100%; margin-top: 0.5rem; font-size: 0.9rem; }
-    th, td { border: 1px solid #ddd; padding: 0.35rem 0.5rem; vertical-align: top; }
-    .muted { color: #555; font-size: 0.9rem; }
+    .card { border: 1px solid #ddd; border-radius: 8px; padding: 0.8rem; margin: 0.7rem 0; }
+    .row { display: grid; grid-template-columns: 220px 1fr; gap: 0.6rem; align-items: center; }
+    .muted { color: #555; font-size: 0.85rem; }
+    .badge { background: #eef; padding: 0.05rem 0.4rem; border-radius: 4px; font-size: 0.78rem; }
+    .linked-toggle { margin: 0.6rem 0; font-size: 0.9rem; }
+    .hidden-card { display: none; }
+    .hidden-card.show { display: block; opacity: 0.85; border-style: dashed; }
   </style>
 </head>
 <body>
   <p class="muted">State <strong>{{ state }}</strong> · Session <code>{{ session_id }}</code></p>
-  <p><a href="/api/session/{{ session_id }}/states.json">Download draft states.json</a> · <a href="/api/session/{{ session_id }}/candidates">Candidates JSON</a></p>
+  <p><a href="/review/{{ session_id }}">Back to review</a> · <a href="/api/session/{{ session_id }}/states.json">Download draft states.json</a></p>
 
-  <h2>Text fields (from PSD Type layers)</h2>
-  <div id="textFields"></div>
+  <h2>Form</h2>
+
+  {% set has_linked = form_entries | selectattr("linked_to_canonical") | list %}
+  {% if has_linked %}
+  <p class="linked-toggle">
+    <label><input type="checkbox" id="showLinked" /> Show {{ has_linked | length }} back-side field(s) linked to front (auto-filled by default)</label>
+  </p>
+  {% endif %}
+
+  <div id="fields">
+    {% for f in form_entries %}
+    <div class="card{% if f.hidden %} hidden-card{% endif %}"
+         data-id="{{ f.id }}"
+         data-key="{{ f.key }}"
+         data-type="{{ f.input_type }}"
+         data-canonical="{{ f.canonical_key or '' }}"
+         data-classification="{{ f.classification }}"
+         data-side="{{ f.side }}"
+         data-linked="{{ f.linked_to_canonical or '' }}"
+         data-inline-prefix="{{ f.inline_prefix or '' }}">
+      <div class="row">
+        <div>
+          <strong>{{ f.label }}</strong>
+          <div class="muted">
+            {{ f.side }} · {{ f.classification }}
+            {% if f.linked_to_canonical %}<span class="badge">linked → {{ f.linked_to_canonical }}</span>{% endif %}
+          </div>
+        </div>
+        <div>
+          {% if f.inline_prefix %}<span class="badge">{{ f.inline_prefix }}</span> {% endif %}
+          {% if f.input_type == "checkbox" %}
+            <input type="checkbox" class="field-input" {% if f.visible %}checked{% endif %} />
+          {% elif f.input_type == "image" %}
+            <input type="file" class="field-input" accept="image/*" />
+          {% else %}
+            <input type="text" class="field-input" placeholder="{{ f.placeholder }}" />
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <h2>Barcode values</h2>
+  <label>
+    Code128 value (used when slot source is generate)
+    <input type="text" id="code128Value" placeholder="Enter Code128 text/value" />
+  </label>
 
   <h2>PDF417 payload (JSON object for generate slots)</h2>
   <textarea id="barcodePayload">{"A": "1", "B": "2"}</textarea>
 
-  <label>Code128 payload string (for generate slot field_key CODE128)<input type="text" id="code128Value" value="SAMPLE128" /></label>
-
   <h2>Optional uploads</h2>
-  <label>Portrait<input type="file" id="portrait" accept="image/*" /></label>
-  <label>PDF417 image (overrides generate for slot id PDF417 if provided)<input type="file" id="pdf417" accept="image/*" /></label>
-  <label>Code128 image (overrides generate for slot id CODE128 if provided)<input type="file" id="code128" accept="image/*" /></label>
+  <label>Fallback portrait upload (if no PHOTO field in list)<input type="file" id="portrait" accept="image/*" /></label>
+  <label>PDF417 image upload (slot id PDF417)<input type="file" id="pdf417" accept="image/*" /></label>
+  <label>Code128 image upload (slot id CODE128)<input type="file" id="code128" accept="image/*" /></label>
 
   <button id="go">Render front + back</button>
   <pre id="log"></pre>
   <div id="links"></div>
 
-  <h2>Detected smart objects (placeholders)</h2>
-  <table>
-    <thead><tr><th>Name</th><th>Suggested key</th><th>Side</th><th>BBox</th></tr></thead>
-    <tbody>
-      {% for row in candidates.smart_objects %}
-      <tr>
-        <td>{{ row.layer_name }}</td>
-        <td><code>{{ row.suggested_portrait_key }}</code></td>
-        <td>{{ row.side }}</td>
-        <td>{{ row.bbox }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-
   <script>
     const sessionId = "{{ session_id }}";
-    const textLayers = {{ candidates.text_layers | tojson }};
 
-    const container = document.getElementById('textFields');
-    for (const row of textLayers) {
-      const id = `f_${row.suggested_field_key}`;
-      const wrap = document.createElement('div');
-      const lab = document.createElement('label');
-      lab.textContent = `${row.layer_name} (${row.suggested_field_key}, ${row.side})`;
-      const inp = document.createElement('input');
-      inp.type = 'text';
-      inp.id = id;
-      inp.dataset.key = row.suggested_field_key;
-      if (row.text_preview) inp.placeholder = row.text_preview;
-      lab.appendChild(document.createElement('br'));
-      lab.appendChild(inp);
-      wrap.appendChild(lab);
-      const hint = document.createElement('div');
-      hint.className = 'muted';
-      hint.textContent = `bbox ${JSON.stringify(row.bbox)}`;
-      wrap.appendChild(hint);
-      container.appendChild(wrap);
+    const showLinked = document.getElementById('showLinked');
+    if (showLinked) {
+      showLinked.addEventListener('change', () => {
+        document.querySelectorAll('.hidden-card').forEach(c => {
+          if (showLinked.checked) c.classList.add('show');
+          else c.classList.remove('show');
+        });
+      });
     }
 
     function collectFields() {
+      // Build a map of canonical -> value (for back-echo linkage).
+      const canonValues = {};
+      const entries = [];
+      document.querySelectorAll('.card').forEach(card => {
+        const key = card.dataset.key;
+        const typ = card.dataset.type;
+        const canonical = card.dataset.canonical;
+        const linked = card.dataset.linked;
+        const input = card.querySelector('.field-input');
+        if (!input) return;
+        if (typ === 'text') {
+          let v = input.value || '';
+          // If hidden + linked, fall back to the front canonical's value.
+          if (!v && linked && canonValues[linked]) v = canonValues[linked];
+          if (v) {
+            entries.push({ key, canonical, value: v });
+            if (canonical) canonValues[canonical] = v;
+          }
+          if (canonical === 'CODE128' && v) entries.push({ key: 'CODE128', canonical, value: v });
+        }
+      });
       const obj = {};
-      for (const row of textLayers) {
-        const el = document.getElementById(`f_${row.suggested_field_key}`);
-        if (el && el.value) obj[row.suggested_field_key] = el.value;
+      for (const e of entries) {
+        obj[e.key] = e.value;
+        if (e.canonical) obj[e.canonical] = e.value;
       }
-      const c128 = document.getElementById('code128Value');
-      if (c128 && c128.value) obj.CODE128 = c128.value;
       return obj;
+    }
+    function collectToggles() {
+      const t = {};
+      document.querySelectorAll('.card').forEach(card => {
+        if (card.dataset.type !== 'checkbox') return;
+        const k = card.dataset.canonical || card.dataset.key;
+        t[k] = !!card.querySelector('.field-input').checked;
+      });
+      return t;
     }
 
     document.getElementById('go').addEventListener('click', async () => {
       const fd = new FormData();
-      fd.append('fields_json', JSON.stringify(collectFields()));
+      const fields = collectFields();
+      const code128Value = (document.getElementById('code128Value').value || '').trim();
+      if (code128Value) {
+        // Provide aliases so any slot.field_key mapping can resolve.
+        fields.CODE128 = code128Value;
+        fields.BARCODE_CODE128 = code128Value;
+      }
+      fd.append('fields_json', JSON.stringify(fields));
+      fd.append('toggles_json', JSON.stringify(collectToggles()));
       fd.append('barcode_payload_json', document.getElementById('barcodePayload').value || '{}');
 
+      document.querySelectorAll('.card').forEach(card => {
+        const typ = card.dataset.type;
+        if (typ !== 'image') return;
+        const canonical = card.dataset.canonical || '';
+        const key = card.dataset.key || '';
+        const f = card.querySelector('.field-input').files[0];
+        if (!f) return;
+        if (canonical === 'PHOTO') fd.append('portrait', f);
+        else if (canonical === 'BARCODE_PDF417' || key === 'PDF417') fd.append('pdf417', f);
+        else if (canonical === 'BARCODE_CODE128' || key === 'CODE128') fd.append('code128', f);
+        else if (canonical === 'SIGNATURE_IMAGE') fd.append('portrait', f);
+      });
+
       const p = document.getElementById('portrait').files[0];
-      if (p) fd.append('portrait', p);
+      if (p && !fd.get('portrait')) fd.append('portrait', p);
       const p41 = document.getElementById('pdf417').files[0];
       if (p41) fd.append('pdf417', p41);
       const c128 = document.getElementById('code128').files[0];

@@ -18,6 +18,12 @@ class FieldSpec:
     font_size: Optional[float] = None
     leading: Optional[float] = None
     max_width: Optional[int] = None
+    inline_prefix: Optional[str] = None
+    """Optional static prefix (e.g. 'CLASS:') drawn before the user value."""
+    linked_to_canonical: Optional[str] = None
+    """If set, the renderer will copy the value of this canonical key (typically
+    a front-side field) when drawing this field, instead of relying on a
+    same-key payload entry. Used for back-side echoes."""
 
 
 @dataclass
@@ -54,6 +60,14 @@ class BarcodeSlotSpec:
 
 
 @dataclass
+class ToggleableSpec:
+    key: str
+    side: str
+    layer_path: List[str]
+    default: bool = True
+
+
+@dataclass
 class StateProfile:
     schema_version: int
     code: str
@@ -62,6 +76,8 @@ class StateProfile:
     fields: Dict[str, FieldSpec]
     portraits: Dict[str, SmartObjectSpec]
     barcodes: List[BarcodeSlotSpec]
+    toggleables: Dict[str, ToggleableSpec]
+    groups: Dict[str, List[str]]
 
 
 def _field_from_dict(key: str, side: str, d: Mapping[str, Any]) -> FieldSpec:
@@ -76,6 +92,8 @@ def _field_from_dict(key: str, side: str, d: Mapping[str, Any]) -> FieldSpec:
         font_size=(float(d["font_size"]) if d.get("font_size") is not None else None),
         leading=(float(d["leading"]) if d.get("leading") is not None else None),
         max_width=(int(d["max_width"]) if d.get("max_width") is not None else None),
+        inline_prefix=(str(d["inline_prefix"]) if d.get("inline_prefix") else None),
+        linked_to_canonical=(str(d["linked_to_canonical"]) if d.get("linked_to_canonical") else None),
     )
 
 
@@ -128,6 +146,15 @@ def _legacy_barcode_to_slot(side: str, d: Mapping[str, Any]) -> BarcodeSlotSpec:
     )
 
 
+def _toggleable_from_dict(side: str, d: Mapping[str, Any]) -> ToggleableSpec:
+    return ToggleableSpec(
+        key=str(d.get("key", d.get("id", "TOGGLE"))),
+        side=side,
+        layer_path=[str(x) for x in d.get("layer_path", [])],
+        default=bool(d.get("default", True)),
+    )
+
+
 def _normalize_legacy_profile(code: str, blob: Mapping[str, Any]) -> Mapping[str, Any]:
     """Allow v1 profile format while promoting to v2 shape."""
     if "sides" in blob:
@@ -161,6 +188,8 @@ def load_states(path: str | Path, *, strict: bool = True) -> Dict[str, StateProf
         fields: Dict[str, FieldSpec] = {}
         portraits: Dict[str, SmartObjectSpec] = {}
         barcodes: List[BarcodeSlotSpec] = []
+        toggleables: Dict[str, ToggleableSpec] = {}
+        groups: Dict[str, List[str]] = {}
         for side, section in sides.items():
             if side not in ("front", "back"):
                 if strict:
@@ -175,6 +204,11 @@ def load_states(path: str | Path, *, strict: bool = True) -> Dict[str, StateProf
                 barcodes.append(_barcode_slot_from_dict(side, b))
             if section.get("barcode"):
                 barcodes.append(_legacy_barcode_to_slot(side, section["barcode"]))
+            for t in section.get("toggleables", []) or []:
+                tg = _toggleable_from_dict(side, t)
+                toggleables[f"{side}:{tg.key}"] = tg
+            for gk, gv in (section.get("groups", {}) or {}).items():
+                groups[f"{side}:{gk}"] = [str(x) for x in gv]
 
         if strict:
             if "front" not in backgrounds or "back" not in backgrounds:
@@ -190,6 +224,8 @@ def load_states(path: str | Path, *, strict: bool = True) -> Dict[str, StateProf
             fields=fields,
             portraits=portraits,
             barcodes=barcodes,
+            toggleables=toggleables,
+            groups=groups,
         )
     return out
 

@@ -49,6 +49,13 @@ class GoldenRenderTests(unittest.TestCase):
             extrema_b = out["back"].convert("L").getextrema()
             self.assertNotEqual(extrema_f, (255, 255))
             self.assertNotEqual(extrema_b, (255, 255))
+            # Toggle path smoke: dynamic base images passed in.
+            dyn = {
+                "front": Image.new("RGBA", (120, 80), (10, 10, 10, 255)),
+                "back": Image.new("RGBA", (120, 80), (20, 20, 20, 255)),
+            }
+            out2 = render_state_card(root, profile, {"T": "Yo"}, barcode_payload={}, base_images=dyn)
+            self.assertEqual(out2["front"].size, (120, 80))
 
 
 if __name__ == "__main__":

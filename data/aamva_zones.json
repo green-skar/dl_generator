@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "description": "Normalized AAMVA DL/ID Card Design Standard layout zones. Coordinates are relative (0..1) on a 1000x600 reference grid. 'front' and 'back' map a canonical key to a typical bounding box {x, y, w, h} where (x,y) is the top-left and w,h the size, all in 0..1. These are generic baselines used by the classifier as a fallback when geometric label-value pairing fails. Per-state overrides can be added at the bottom under 'state_overrides'. Sources: AAMVA Driver License/Identification Card Design Standard (Annex A 'Layout' figures, 2012/2016/2020 editions).",
+  "reference": {
+    "width": 1000,
+    "height": 600,
+    "card_aspect": "ID-1 (CR80) 85.60 x 53.98 mm"
+  },
+  "front": {
+    "PHOTO":      {"x": 0.030, "y": 0.180, "w": 0.270, "h": 0.520, "note": "left-side cardholder photo (AAMVA position 6)"},
+    "LN":         {"x": 0.330, "y": 0.220, "w": 0.620, "h": 0.060, "note": "AAMVA 1 - last name / family name"},
+    "FN":         {"x": 0.330, "y": 0.290, "w": 0.620, "h": 0.060, "note": "AAMVA 2 - first + middle"},
+    "FULL_NAME":  {"x": 0.330, "y": 0.220, "w": 0.620, "h": 0.130, "note": "single-line full-name fallback"},
+    "ADDR1":      {"x": 0.330, "y": 0.360, "w": 0.620, "h": 0.060, "note": "AAMVA 8 - address line 1"},
+    "ADDR2":      {"x": 0.330, "y": 0.420, "w": 0.620, "h": 0.045, "note": "address line 2 (city/state/zip)"},
+    "DOB":        {"x": 0.330, "y": 0.480, "w": 0.220, "h": 0.060, "note": "AAMVA 3 - date of birth"},
+    "ISS":        {"x": 0.560, "y": 0.480, "w": 0.190, "h": 0.060, "note": "AAMVA 4a - issue date"},
+    "EXP":        {"x": 0.760, "y": 0.480, "w": 0.190, "h": 0.060, "note": "AAMVA 4b - expiration date"},
+    "DLN":        {"x": 0.330, "y": 0.130, "w": 0.620, "h": 0.080, "note": "AAMVA 4d - license number, top-right of card"},
+    "DD":         {"x": 0.330, "y": 0.770, "w": 0.350, "h": 0.060, "note": "AAMVA 5 - document discriminator"},
+    "CLASS":      {"x": 0.330, "y": 0.620, "w": 0.110, "h": 0.080, "note": "AAMVA 9 - license class"},
+    "END":        {"x": 0.450, "y": 0.620, "w": 0.150, "h": 0.080, "note": "AAMVA 9a - endorsements"},
+    "REST":       {"x": 0.610, "y": 0.620, "w": 0.150, "h": 0.080, "note": "AAMVA 12 - restrictions"},
+    "SEX":        {"x": 0.330, "y": 0.700, "w": 0.080, "h": 0.060, "note": "AAMVA 15 - sex"},
+    "HGT":        {"x": 0.420, "y": 0.700, "w": 0.110, "h": 0.060, "note": "AAMVA 16 - height"},
+    "WGT":        {"x": 0.540, "y": 0.700, "w": 0.110, "h": 0.060, "note": "AAMVA 17 - weight"},
+    "EYE":        {"x": 0.660, "y": 0.700, "w": 0.110, "h": 0.060, "note": "AAMVA 18 - eye color"},
+    "HAIR":       {"x": 0.780, "y": 0.700, "w": 0.150, "h": 0.060, "note": "AAMVA 19 - hair color"},
+    "SIGNATURE_IMAGE": {"x": 0.030, "y": 0.760, "w": 0.270, "h": 0.130, "note": "AAMVA 7 - cardholder signature"},
+    "DONOR":      {"x": 0.860, "y": 0.860, "w": 0.110, "h": 0.090, "note": "common organ-donor heart/icon area"},
+    "VETERAN":    {"x": 0.760, "y": 0.860, "w": 0.110, "h": 0.090, "note": "veteran indicator (varies)"},
+    "REAL_ID":    {"x": 0.860, "y": 0.030, "w": 0.110, "h": 0.090, "note": "REAL ID gold star top-right corner"},
+    "STATE":      {"x": 0.330, "y": 0.030, "w": 0.620, "h": 0.080, "note": "state name banner, top of card"}
+  },
+  "back": {
+    "BARCODE_PDF417": {"x": 0.040, "y": 0.040, "w": 0.920, "h": 0.500, "note": "PDF417 spans the upper portion of the back per AAMVA"},
+    "BARCODE_CODE128": {"x": 0.040, "y": 0.560, "w": 0.460, "h": 0.110, "note": "1D Code128 barcode lower-left"},
+    "AUDIT":      {"x": 0.520, "y": 0.560, "w": 0.440, "h": 0.080, "note": "audit/inventory number"},
+    "DD":         {"x": 0.040, "y": 0.700, "w": 0.460, "h": 0.080, "note": "document discriminator (back echo)"},
+    "DOB":        {"x": 0.520, "y": 0.700, "w": 0.220, "h": 0.080, "note": "DOB echo on back when present"},
+    "DLN":        {"x": 0.040, "y": 0.800, "w": 0.460, "h": 0.080, "note": "DLN echo on back"},
+    "REV":        {"x": 0.700, "y": 0.920, "w": 0.290, "h": 0.060, "note": "card revision/print stamp, typically lower-right"}
+  },
+  "state_overrides": {}
+}
